@@ -3,6 +3,14 @@ const { execFileSync } = require('child_process')
 const path = require('path')
 
 describe('endstone packet recorder', function () {
+  it('builds and schedules every supported Endstone form control', function () {
+    const root = path.join(__dirname, '..', '..')
+    const python = process.env.PYTHON || 'python'
+    const fixture = path.join('test', 'static', 'fixtures', 'endstone-forms-smoke.py')
+
+    assert.doesNotThrow(() => execFileSync(python, [fixture], { cwd: root, stdio: 'pipe' }))
+  })
+
   it('matches held_item_is against Endstone inventory item identifiers', function () {
     const root = path.join(__dirname, '..', '..')
     const python = process.env.PYTHON || 'python'

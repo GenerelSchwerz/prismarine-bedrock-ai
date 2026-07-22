@@ -416,6 +416,48 @@ Legacy command fields remain supported:
 - Step `setupCommands` run immediately before the `step_start` marker.
 - Step `onCompleteCommands` run immediately after the `step_complete` marker.
 
+### Endstone forms
+
+A step may declare one `form` object, or a `forms` array. The recorder sends
+each form through Endstone after the step starts. Supported types are `action`,
+`message`, and `custom`.
+
+```json
+{
+  "id": "choose-mode",
+  "form": {
+    "type": "action",
+    "title": "Modes",
+    "content": "Choose one",
+    "delayTicks": 5,
+    "controls": [
+      { "type": "header", "text": "Featured" },
+      { "type": "button", "text": "Spleef", "icon": "textures/items/diamond_shovel" },
+      { "type": "divider" },
+      { "type": "label", "text": "More soon" }
+    ]
+  },
+  "clearance": {
+    "type": "packet_seen",
+    "direction": "receive",
+    "packet_id": 101
+  }
+}
+```
+
+Action controls are `button`, `header`, `label`, and `divider`. Message forms
+use `button1` and `button2`. Custom controls are `dropdown`, `input`, `toggle`,
+`slider`, `step_slider`, `header`, `label`, and `divider`; custom forms also
+accept `icon` and `submitButton`.
+
+Forms accept the same `delayTicks`, `delayMs`, and `delaySeconds` fields as
+scheduled commands. `closeAfterTicks`, `closeAfterMs`, or `closeAfterSeconds`
+calls Endstone's server-side `Player.close_form()` after the form is sent.
+Form lifecycle markers include `scenario_form_scheduled`,
+`scenario_form_sent`, `scenario_form_submit`, `scenario_form_close`,
+`scenario_form_button`, `scenario_form_forced_close`, and
+`scenario_form_error`.
+
 Supported clearance conditions:
 
 - `inventory_contains`: `item`, optional `count`.

@@ -402,6 +402,7 @@ class PacketRecorderPlugin(Plugin):
         })
         self._run_hook_commands("step_start", player, session, step)
         self._send_step_instructions(player, next_index, len(steps), instructions)
+        self._schedule_step_forms(player, session, step)
         self._check_player_session(player, session)
 
     def _complete_step(self, player: Any, session: Dict[str, Any], reason: Dict[str, Any]) -> None:
@@ -988,6 +989,347 @@ class PacketRecorderPlugin(Plugin):
 
         task = self.server.scheduler.run_task(self, run_command, delay=delay_ticks)
         self._scheduled_command_tasks.append(task)
+
+    def _schedule_step_forms(self, player: Any, session: Dict[str, Any], step: Dict[str, Any]) -> None:
+        specs = []
+        if "form" in step:
+            specs.append(step.get("form"))
+        raw_forms = step.get("forms", [])
+        if isinstance(raw_forms, list):
+            specs.extend(raw_forms)
+        elif raw_forms:
+            specs.append(raw_forms)
+
+        for form_index, spec in enumerate(specs):
+            if not isinstance(spec, dict):
+                self._write_form_marker("scenario_form_error", player, session, step, form_index, {
+                    "error": "form specification must be an object"
+                })
+                continue
+            self._schedule_form(spec, form_index, player, session, step)
+
+    def _schedule_form(
+        self,
+        spec: Dict[str, Any],
+        form_index: int,
+        player: Any,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> None:
+        delay_ticks = self._delay_ticks_from_spec(spec)
+        player_name = self._player_name(player)
+        scheduled_step_index = session.get("step_index")
+        form_type = self._scenario_form_type(spec)
+
+        def send_form() -> None:
+            current_player = self.server.get_player(player_name) if player_name else None
+            if current_player is None:
+                self._write_form_marker("scenario_form_skipped", player, session, step, form_index, {
+                    "form_type": form_type,
+                    "reason": "player_offline"
+                })
+                return
+            if session.get("step_index") != scheduled_step_index:
+                self._write_form_marker("scenario_form_skipped", current_player, session, step, form_index, {
+                    "form_type": form_type,
+                    "reason": "step_changed"
+                })
+                return
+            self._send_scenario_form(spec, form_index, current_player, session, step)
+
+        if delay_ticks <= 0:
+            send_form()
+            return
+
+        self._write_form_marker("scenario_form_scheduled", player, session, step, form_index, {
+            "form_type": form_type,
+            "delay_ticks": delay_ticks
+        })
+        task = self.server.scheduler.run_task(self, send_form, delay=delay_ticks)
+        self._scheduled_command_tasks.append(task)
+
+    def _send_scenario_form(
+        self,
+        spec: Dict[str, Any],
+        form_index: int,
+        player: Any,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> None:
+        form_type = self._scenario_form_type(spec)
+        try:
+            form = self._build_scenario_form(spec, form_index, session, step)
+            result = player.send_form(form)
+            if result is False:
+                raise RuntimeError("player.send_form returned false")
+            self._write_form_marker("scenario_form_sent", player, session, step, form_index, {
+                "form_type": form_type,
+                "title": str(spec.get("title", ""))
+            })
+            self._schedule_forced_form_close(spec, form_index, player, session, step)
+        except Exception as error:
+            self._write_form_marker("scenario_form_error", player, session, step, form_index, {
+                "form_type": form_type,
+                "error": str(error)
+            })
+            self.logger.error(f"Could not send scenario form: {error}")
+
+    def _build_scenario_form(
+        self,
+        spec: Dict[str, Any],
+        form_index: int,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> Any:
+        from endstone.form import ActionForm, MessageForm, ModalForm
+
+        form_type = self._scenario_form_type(spec)
+        on_submit = self._scenario_form_submit_callback(form_type, form_index, session, step)
+        on_close = self._scenario_form_close_callback(form_type, form_index, session, step)
+        title = str(spec.get("title", ""))
+
+        if form_type == "action":
+            return ActionForm(
+                title=title,
+                content=str(spec.get("content", spec.get("body", ""))),
+                buttons=self._build_action_form_controls(spec, form_index, session, step),
+                on_submit=on_submit,
+                on_close=on_close
+            )
+        if form_type == "message":
+            return MessageForm(
+                title=title,
+                content=str(spec.get("content", spec.get("body", ""))),
+                button1=str(spec.get("button1", "Yes")),
+                button2=str(spec.get("button2", "No")),
+                on_submit=on_submit,
+                on_close=on_close
+            )
+        if form_type == "custom":
+            return ModalForm(
+                title=title,
+                controls=self._build_custom_form_controls(spec),
+                submit_button=self._optional_string(spec, "submitButton", "submit_button"),
+                icon=self._optional_string(spec, "icon"),
+                on_submit=on_submit,
+                on_close=on_close
+            )
+        raise ValueError(f"unsupported scenario form type: {form_type}")
+
+    def _build_action_form_controls(
+        self,
+        spec: Dict[str, Any],
+        form_index: int,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> List[Any]:
+        from endstone.form import Button, Divider, Header, Label
+
+        raw_controls = spec.get("controls", spec.get("buttons", []))
+        controls = []
+        button_index = 0
+        for raw in raw_controls if isinstance(raw_controls, list) else []:
+            control = raw if isinstance(raw, dict) else {"text": str(raw)}
+            control_type = str(control.get("type", "button")).lower().replace("-", "_")
+            if control_type in {"button", "action"}:
+                callback = self._scenario_form_button_callback(button_index, form_index, session, step)
+                controls.append(Button(
+                    text=str(control.get("text", control.get("label", ""))),
+                    icon=self._optional_string(control, "icon"),
+                    on_click=callback
+                ))
+                button_index += 1
+            elif control_type == "header":
+                controls.append(Header(str(control.get("text", control.get("label", "")))))
+            elif control_type == "label":
+                controls.append(Label(str(control.get("text", control.get("label", "")))))
+            elif control_type == "divider":
+                controls.append(Divider())
+            else:
+                raise ValueError(f"unsupported action-form control type: {control_type}")
+        return controls
+
+    def _build_custom_form_controls(self, spec: Dict[str, Any]) -> List[Any]:
+        from endstone.form import Divider, Dropdown, Header, Label, Slider, StepSlider, TextInput, Toggle
+
+        raw_controls = spec.get("controls", spec.get("content", []))
+        controls = []
+        for raw in raw_controls if isinstance(raw_controls, list) else []:
+            control = raw if isinstance(raw, dict) else {"type": "label", "text": str(raw)}
+            control_type = str(control.get("type", "label")).lower().replace("-", "_")
+            label = str(control.get("label", control.get("text", "")))
+            if control_type == "dropdown":
+                controls.append(Dropdown(
+                    label=label,
+                    options=[str(value) for value in control.get("options", [])],
+                    default_index=self._optional_int(control, "defaultIndex", "default_index", "default")
+                ))
+            elif control_type in {"input", "text_input", "text_field"}:
+                controls.append(TextInput(
+                    label=label,
+                    placeholder=str(control.get("placeholder", "")),
+                    default_value=self._optional_string(control, "defaultValue", "default_value", "default")
+                ))
+            elif control_type == "toggle":
+                controls.append(Toggle(
+                    label=label,
+                    default_value=bool(control.get("defaultValue", control.get("default_value", control.get("default", False))))
+                ))
+            elif control_type == "slider":
+                controls.append(Slider(
+                    label=label,
+                    min=float(control.get("min", 0)),
+                    max=float(control.get("max", 100)),
+                    step=float(control.get("step", 1)),
+                    default_value=self._optional_float(control, "defaultValue", "default_value", "default")
+                ))
+            elif control_type in {"step_slider", "stepslider"}:
+                controls.append(StepSlider(
+                    label=label,
+                    options=[str(value) for value in control.get("options", control.get("steps", []))],
+                    default_index=self._optional_int(control, "defaultIndex", "default_index", "default")
+                ))
+            elif control_type == "header":
+                controls.append(Header(label))
+            elif control_type == "label":
+                controls.append(Label(str(control.get("text", label))))
+            elif control_type == "divider":
+                controls.append(Divider())
+            else:
+                raise ValueError(f"unsupported custom-form control type: {control_type}")
+        return controls
+
+    def _scenario_form_type(self, spec: Dict[str, Any]) -> str:
+        raw = str(spec.get("type", spec.get("kind", "action"))).lower().replace("-", "_")
+        aliases = {
+            "action_form": "action",
+            "form": "action",
+            "simple": "action",
+            "simple_form": "action",
+            "message_form": "message",
+            "custom_form": "custom",
+            "modal_form": "custom"
+        }
+        return aliases.get(raw, raw)
+
+    def _scenario_form_submit_callback(
+        self,
+        form_type: str,
+        form_index: int,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> Any:
+        def on_submit(player: Any, response: Any) -> None:
+            normalized = response
+            if isinstance(response, str):
+                try:
+                    normalized = json.loads(response)
+                except Exception:
+                    pass
+            self._write_form_marker("scenario_form_submit", player, session, step, form_index, {
+                "form_type": form_type,
+                "response": normalized,
+                "raw_response": response if isinstance(response, str) else None
+            })
+        return on_submit
+
+    def _scenario_form_close_callback(
+        self,
+        form_type: str,
+        form_index: int,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> Any:
+        def on_close(player: Any) -> None:
+            self._write_form_marker("scenario_form_close", player, session, step, form_index, {
+                "form_type": form_type
+            })
+        return on_close
+
+    def _scenario_form_button_callback(
+        self,
+        button_index: int,
+        form_index: int,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> Any:
+        def on_click(player: Any) -> None:
+            self._write_form_marker("scenario_form_button", player, session, step, form_index, {
+                "button_id": button_index
+            })
+        return on_click
+
+    def _schedule_forced_form_close(
+        self,
+        spec: Dict[str, Any],
+        form_index: int,
+        player: Any,
+        session: Dict[str, Any],
+        step: Dict[str, Any]
+    ) -> None:
+        close_spec = None
+        for key in ("closeAfterTicks", "close_after_ticks", "closeAfterMs", "close_after_ms", "closeAfterSeconds", "close_after_seconds"):
+            if key in spec:
+                close_spec = {key.replace("closeAfter", "delay").replace("close_after", "delay_"): spec[key]}
+                break
+        if close_spec is None:
+            return
+
+        delay_ticks = self._delay_ticks_from_spec(close_spec)
+        player_name = self._player_name(player)
+        scheduled_step_index = session.get("step_index")
+
+        def close_form() -> None:
+            current_player = self.server.get_player(player_name) if player_name else None
+            if current_player is None or session.get("step_index") != scheduled_step_index:
+                return
+            current_player.close_form()
+            self._write_form_marker("scenario_form_forced_close", current_player, session, step, form_index, {
+                "delay_ticks": delay_ticks
+            })
+
+        if delay_ticks <= 0:
+            close_form()
+            return
+        task = self.server.scheduler.run_task(self, close_form, delay=delay_ticks)
+        self._scheduled_command_tasks.append(task)
+
+    def _write_form_marker(
+        self,
+        marker_type: str,
+        player: Any,
+        session: Dict[str, Any],
+        step: Dict[str, Any],
+        form_index: int,
+        detail: Optional[Dict[str, Any]] = None
+    ) -> None:
+        self._write({
+            "type": marker_type,
+            "scenario": self._scenario.get("id") if self._scenario else None,
+            "player": self._player_name(player),
+            "step": self._step_id(step, session),
+            "step_index": session.get("step_index"),
+            "form_index": form_index,
+            **(detail or {})
+        })
+
+    def _optional_string(self, value: Dict[str, Any], *keys: str) -> Optional[str]:
+        for key in keys:
+            if key in value and value.get(key) is not None:
+                return str(value.get(key))
+        return None
+
+    def _optional_int(self, value: Dict[str, Any], *keys: str) -> Optional[int]:
+        for key in keys:
+            if key in value and value.get(key) is not None:
+                return int(value.get(key))
+        return None
+
+    def _optional_float(self, value: Dict[str, Any], *keys: str) -> Optional[float]:
+        for key in keys:
+            if key in value and value.get(key) is not None:
+                return float(value.get(key))
+        return None
 
     def _dispatch_command(self, template: str, player: Any) -> bool:
         command = self._format_command(template, player)

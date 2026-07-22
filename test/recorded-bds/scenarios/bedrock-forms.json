@@ -1,0 +1,176 @@
+{
+  "id": "bedrock-forms",
+  "autoOp": true,
+  "gamemode": "creative",
+  "spawn": [0, 65, 0, 0, 0],
+  "setupCommands": [
+    "time set day",
+    "weather clear",
+    "effect {player} clear",
+    "tp {player} 0 65 0 0 0"
+  ],
+  "completeTitle": "Forms complete",
+  "completeMessage": "All Bedrock form request, response, cancellation, and forced-close paths were recorded.",
+  "steps": [
+    {
+      "id": "action-form",
+      "instructions": [
+        "An action form will open automatically.",
+        "Choose the Spleef button. This form includes formatting, path/URL icons, a header, label, and divider."
+      ],
+      "form": {
+        "type": "action",
+        "title": "Minigames",
+        "content": "Choose the games",
+        "delayTicks": 5,
+        "controls": [
+          { "type": "header", "text": "Featured" },
+          { "type": "label", "text": "Two bot-test choices follow." },
+          { "type": "divider" },
+          { "type": "button", "text": "§bSpleef", "icon": "textures/items/diamond_shovel" },
+          { "type": "button", "text": "§cMurder Mystery", "icon": "https://raw.githubusercontent.com/Bedrock-OSS/bedrock-wiki/wiki/docs/img/bedrock.png" }
+        ]
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "receive", "packet_id": 101, "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "message-first-button",
+      "instructions": [
+        "Choose Continue (button 1) in the two-button message form."
+      ],
+      "form": {
+        "type": "message",
+        "title": "First choice",
+        "content": "Exercise the true/button1 response.",
+        "button1": "Continue",
+        "button2": "Stop",
+        "delayTicks": 5
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "receive", "packet_id": 101, "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "message-second-button-by-form-id",
+      "instructions": [
+        "Choose Back (button 2). The bot path submits this response through respondById(formId, false)."
+      ],
+      "form": {
+        "type": "message",
+        "title": "Second choice by form id",
+        "content": "Exercise the false/button2 response and explicit form-id API.",
+        "button1": "Forward",
+        "button2": "Back",
+        "delayTicks": 5
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "receive", "packet_id": 101, "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "custom-form-all-controls",
+      "instructions": [
+        "Submit the custom form after changing any values you want.",
+        "It contains header, label, divider, dropdown, text input, toggle, slider, and step slider controls."
+      ],
+      "form": {
+        "type": "custom",
+        "title": "All custom controls",
+        "icon": "textures/ui/icon_recipe_nature",
+        "submitButton": "Save profile",
+        "delayTicks": 5,
+        "controls": [
+          { "type": "header", "text": "Profile" },
+          { "type": "label", "text": "Choose values for every interactive control." },
+          { "type": "divider" },
+          { "type": "dropdown", "label": "Mode", "options": ["Alpha", "Beta", "Gamma"], "defaultIndex": 1 },
+          { "type": "input", "label": "Name", "placeholder": "Steve", "defaultValue": "Alex" },
+          { "type": "toggle", "label": "Enabled", "defaultValue": true },
+          { "type": "slider", "label": "Volume", "min": 0, "max": 10, "step": 0.5, "defaultValue": 4.5 },
+          { "type": "step_slider", "label": "Size", "steps": ["Small", "Medium", "Large"], "defaultIndex": 2 }
+        ]
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "receive", "packet_id": 101, "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "client-close",
+      "instructions": [
+        "Close this action form with its X button without choosing an action."
+      ],
+      "form": {
+        "type": "action",
+        "title": "Client close",
+        "content": "Close this form to send the closed cancellation reason.",
+        "delayTicks": 5,
+        "buttons": [
+          { "text": "Do not choose this" }
+        ]
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "receive", "packet_id": 101, "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "client-busy",
+      "instructions": [
+        "Bot test: respond with the explicit busy cancellation reason.",
+        "Human capture: leave another UI open before this step if testing the client's natural busy response; otherwise close the form."
+      ],
+      "form": {
+        "type": "message",
+        "title": "Client busy",
+        "content": "Exercise the busy cancellation response.",
+        "button1": "OK",
+        "button2": "Cancel",
+        "delayTicks": 5
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "receive", "packet_id": 101, "count": 1 }
+        ]
+      }
+    },
+    {
+      "id": "server-forced-close",
+      "instructions": [
+        "Do not respond. The server will force-close this form after one second."
+      ],
+      "form": {
+        "type": "action",
+        "title": "Server-forced close",
+        "content": "This form should disappear without a modal_form_response.",
+        "delayTicks": 5,
+        "closeAfterTicks": 20,
+        "buttons": [
+          { "text": "Wait for close" }
+        ]
+      },
+      "clearance": {
+        "all": [
+          { "type": "packet_seen", "direction": "send", "packet_id": 100, "count": 1 },
+          { "type": "packet_seen", "direction": "send", "packet_id": 310, "count": 1 }
+        ]
+      }
+    }
+  ]
+}
