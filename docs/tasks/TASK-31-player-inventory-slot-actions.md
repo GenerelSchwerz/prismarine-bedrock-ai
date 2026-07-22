@@ -3,7 +3,7 @@
 - **Status:** `[x]` complete
 - **Owner:** Codex / 2026-07-22
 - **Scope:** Correct player inventory `item_stack_request` slot identities across the hotbar/main-inventory boundary and verify swap/equip behavior live.
-- **Owned files:** `repos/prismarine-bedrock/src/builtins/inventory-actions.js`, `repos/prismarine-bedrock/test/static/inventory-mirror.test.js`, `repos/prismarine-bedrock/test/live/inventory-actions.test.js`, `test/recorded-bds/scenarios/swap-hotbar-main-inventory.json`, `docs/tasks/TASK-31-player-inventory-slot-actions.md`
+- **Owned files:** `repos/prismarine-bedrock/src/builtins/inventory-actions.js`, `repos/prismarine-bedrock/src/builtins/inventory-simulation.js`, `repos/prismarine-bedrock/test/static/inventory-mirror.test.js`, `repos/prismarine-bedrock/test/live/inventory-actions.test.js`, `test/recorded-bds/scenarios/swap-hotbar-main-inventory.json`, `docs/tasks/TASK-31-player-inventory-slot-actions.md`
 - **Related docs:** workspace/base/AI `AGENTS.md`, `repos/prismarine-bedrock/test/rules.md`, `test/recorded-bds/README.md`
 
 ## Goal
@@ -78,6 +78,12 @@ None.
 - `2026-07-22` - base `pnpm.cmd run test:fake-world` - PASS, 3 passing.
 - `2026-07-22` - AI lab `pnpm.cmd run test:static` - PASS, 35 passing.
 - `2026-07-22` - `git diff --check` in base - PASS (line-ending conversion warnings only).
+- `2026-07-22` - current-main port - PASS. Notes: rebased the correction conceptually onto base `main` commit `7ffd26c` rather than merging the older `abb8044` implementation. The prediction/cursor model and public `inventory.actions.batch` API remain present; their player-slot projection now uses raw logical indices.
+- `2026-07-22` - current-main focused static inventory mirror - PASS, 4 passing. Notes: covers the exact cursor swap sequence and `inventory.actions.batch(inventory => inventory.move(18, 0))`, including the inventory open/close lifecycle and response-driven prediction reconciliation.
+- `2026-07-22` - current-main pinned Endstone 0.11.3 / BDS 1.26.12.2 live regression - PASS, 3 passing. Notes: `swap(0, 9)`, `equip(9, 0)`, and batched `move(18, 0)` all received `ok` item-stack responses and reached expected inventory state. Raw run: `.e2e-servers/runs/2026-07-22T20-12-14-877Z`.
+- `2026-07-22` - current-main base `pnpm.cmd run test:static` - PASS, 199 passing plus 184 physics fixtures.
+- `2026-07-22` - current-main base `pnpm.cmd run test:fake-world` - PASS, 3 passing.
+- `2026-07-22` - current-main AI lab `pnpm.cmd run test:static` - PASS, 36 passing.
 
 ## Architecture Notes
 
@@ -98,7 +104,7 @@ Implementation and verification are complete. A future Geyser rerun only needs a
 
 ## Final Summary
 
-`bot.inventory.swap(0, 9)` and `bot.inventory.equip(9)` now reproduce the native 1.26.10 player flow. The implementation opens the player inventory when a swap touches slots 9+, sends three separately acknowledged standalone requests through the cursor using native slot identities and negative odd IDs, applies response stack IDs, then closes only the window it opened. The focused Endstone/BDS live tests pass, along with all relevant static and fake-world checks.
+`bot.inventory.swap(0, 9)` and `bot.inventory.equip(9)` now reproduce the native 1.26.10 player flow on the prediction-aware current base. The implementation opens the player inventory for main-slot actions, sends occupied swaps as three separately acknowledged requests through the cursor using native slot identities and negative odd IDs, reconciles each response with prediction state, then closes only the window it opened. `inventory.actions.batch` remains available and batched `move(18, 0)` now uses the same required inventory-screen context. The focused Endstone/BDS live tests pass.
 
 ## Failure Summary
 
