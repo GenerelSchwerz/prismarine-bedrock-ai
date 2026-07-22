@@ -1,0 +1,41 @@
+{
+  "id": "swap-hotbar-main-inventory",
+  "autoOp": true,
+  "gamemode": "survival",
+  "spawn": [0, -60, 0, 0, 0],
+  "setupCommands": [
+    "clear {player}",
+    "time set day",
+    "weather clear",
+    "fill -3 -60 -3 3 -56 3 air",
+    "fill -3 -61 -3 3 -61 3 grass_block",
+    "replaceitem entity {player} slot.hotbar 0 minecraft:diamond 3",
+    "replaceitem entity {player} slot.inventory 0 minecraft:stick 5"
+  ],
+  "completeTitle": "Inventory swap recorded",
+  "completeMessage": "The slot 0 / slot 9 swap is complete. Please leave the game.",
+  "steps": [
+    {
+      "id": "swap-hotbar-slot-zero-with-main-slot-zero",
+      "instructions": [
+        "Open your inventory.",
+        "Swap the 3 diamonds in the first hotbar slot with the 5 sticks in the first main-inventory slot directly above the hotbar.",
+        "Close your inventory with the first hotbar slot selected, so you are holding the sticks. Do not move either stack anywhere else."
+      ],
+      "clearance": {
+        "all": [
+          {
+            "type": "packet_seen",
+            "direction": "receive",
+            "packet_id": 147,
+            "count": 3
+          },
+          {
+            "type": "held_item_is",
+            "item": "minecraft:stick"
+          }
+        ]
+      }
+    }
+  ]
+}
